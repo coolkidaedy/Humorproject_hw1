@@ -9,7 +9,7 @@ function Artifact({ clue, index }: { clue: Clue; index: number }) {
   return <article className={`afterstory-clue artifact-${clue.kind}`}><header><span>EXHIBIT {String(index + 1).padStart(2, '0')}</span><time>{clue.time}</time></header><div className="afterstory-clue-label">{clue.label}</div>{clue.kind === 'message' ? <div className="afterstory-chat">{clue.text.split('\n').filter(Boolean).map((line, i) => <p className={i % 2 ? 'reply' : ''} key={i}>{line}</p>)}</div> : <p className="afterstory-clue-text">{clue.text}</p>}<footer>RECOVERED FROM THE STORY <span>↗</span></footer></article>;
 }
 
-export function StoryCaseGame({ initial }: { initial: StoryCaseState }) {
+export function StoryCaseGame({ initial, caseToken = '' }: { initial: StoryCaseState; caseToken?: string }) {
   const [state, setState] = useState(initial);
   const [active, setActive] = useState(Math.max(0, initial.revealed - 1));
   const [guess, setGuess] = useState('');
@@ -20,7 +20,7 @@ export function StoryCaseGame({ initial }: { initial: StoryCaseState }) {
   function move(action: 'reveal' | 'guess' | 'giveup') {
     setMessage('');
     startTransition(async () => {
-      const result = await playStoryCase(state.storyId, action, guess);
+      const result = await playStoryCase(state.storyId, action, guess, caseToken);
       if (result.error) { setMessage(result.error); return; }
       if (result.state) { setState(result.state); setActive(result.state.revealed - 1); if (action === 'guess') setGuess(''); }
       setMessage(result.message || ''); setConfirmGiveup(false);

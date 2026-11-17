@@ -6,6 +6,7 @@ import { practiceNight } from '@/lib/night/practice';
 import { newYorkDay, normalizeAnswer, validStory } from '@/lib/night/rules';
 import { generateStoryDraft } from '@/lib/night/story-generator';
 import { fallbackStoryCase, generateStoryCase } from '@/lib/night/story-case-generator';
+import { createStoryCaseToken, readStoryCaseProgress, readStoryCaseToken, reserveLocalCaseGeneration, saveStoryCaseProgress, storyCaseState } from '@/lib/night/story-case-session';
 import { generateFreshEpisode } from '@/lib/night/generator.mjs';
 import type { GameResult, GuessAttempt, NightState, StoryCaseResult } from '@/lib/night/types';
 
@@ -115,32 +116,50 @@ export async function prepareStoryCase(storyId: string) {
     const supabase = await serverSupabase();
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) return { error: 'Sign in to turn community stories into playable cases.' };
-    const { data: source, error: sourceError } = await supabase.rpc('night_story_case_source', { source_story_id: storyId });
-    if (sourceError) return { error: 'Community cases are not ready on this deployment yet.' };
-    if (source?.error) return { error: source.error as string };
-    if (source?.ready) return { href: `/night/story/${storyId}` };
+    const { data: community, error: communityError } = await supabase.rpc('night_community', { requested_day: newYorkDay() });
+    if (communityError) return { error: 'The community story could not be opened. Please refresh and try again.' };
+    const source = community?.stories?.find((story: { id?: string }) => story.id === storyId);
+    if (!source) return { error: 'This story is unavailable.' };
     if (!process.env.GEMINI_API_KEY?.trim()) return { error: 'AI case generation is not configured on this deployment yet.' };
-    const { data: budget, error: budgetError } = await supabase.rpc('night_reserve_case_generation');
-    if (budgetError) return { error: 'Community case generation is not ready on this deployment yet.' };
-    if (budget?.error) return { error: budget.error as string };
+    const budget = await reserveLocalCaseGeneration(newYorkDay());
+    if ('error' in budget) return { error: budget.error };
     let generated;
     try { generated = await generateStoryCase({ id: storyId, alias: source.alias, title: source.title, body: source.body }); }
     catch { generated = fallbackStoryCase({ id: storyId, alias: source.alias, title: source.title, body: source.body }); }
-    const { data: saved, error: saveError } = await supabase.rpc('night_save_story_case', { source_story_id: storyId, case_payload: generated });
-    if (saveError) return { error: 'The generated case could not be saved. Please try again.' };
-    if (saved?.error) return { error: saved.error as string };
-    revalidatePath('/');
-    return { href: `/night/story/${storyId}`, remaining: budget.remaining as number };
+    const token = createStoryCaseToken({ id: storyId, alias: source.alias, title: source.title, body: source.body }, generated);
+    await saveStoryCaseProgress(storyId, token, { guesses: [], revealed: 1, wrong: 0, finished: false, solved: false, score: 0 });
+    return { href: `/night/story/${storyId}?case=${encodeURIComponent(token)}`, remaining: budget.remaining };
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
     return { error: /^(The AI |The case writer |This story )/.test(message) ? message : 'Case generation was interrupted. Please try again.' };
   }
 }
 
-export async function playStoryCase(storyId: string, action: 'state' | 'reveal' | 'guess' | 'giveup', guess = ''): Promise<StoryCaseResult> {
+export async function playStoryCase(storyId: string, action: 'state' | 'reveal' | 'guess' | 'giveup', guess = '', caseToken = ''): Promise<StoryCaseResult> {
   if (!validUuid(storyId) || !['state', 'reveal', 'guess', 'giveup'].includes(action)) return { error: 'That community case is unavailable.' };
   if (typeof guess !== 'string' || guess.length > 120 || (action === 'guess' && !guess.trim())) return { error: 'Enter a place name (up to 120 characters).' };
   try {
+    if (caseToken) {
+      const supabase = await serverSupabase();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return { error: 'Sign in to play community cases.' };
+      const file = readStoryCaseToken(caseToken, storyId);
+      if (!file) return { error: 'That case link is invalid or incomplete.' };
+      const progress = await readStoryCaseProgress(storyId, caseToken);
+      if (!progress.finished) {
+        if (action === 'reveal') progress.revealed = Math.min(4, progress.revealed + 1);
+        if (action === 'giveup') progress.finished = true;
+        if (action === 'guess') {
+          const matched = file.aliases.some(alias => normalizeAnswer(alias) === normalizeAnswer(guess));
+          progress.guesses.push({ place: guess.trim(), clueCount: progress.revealed, correct: matched });
+          if (matched) { progress.solved = true; progress.finished = true; }
+          else { progress.wrong += 1; if (progress.wrong >= 3) progress.finished = true; }
+        }
+        progress.score = progress.solved ? Math.max(100, 1000 - (progress.revealed - 1) * 200 - progress.wrong * 100) : 0;
+        await saveStoryCaseProgress(storyId, caseToken, progress);
+      }
+      return { state: storyCaseState(file, progress), message: action === 'guess' && !progress.finished ? 'Not this stop. The story has another turn. −100 points.' : undefined };
+    }
     const supabase = await serverSupabase();
     const { data, error } = await supabase.rpc('night_story_case_play', { source_story_id: storyId, action_name: action, guess_text: guess });
     if (error) return { error: 'Couldn’t save that move. Please try again.' };
