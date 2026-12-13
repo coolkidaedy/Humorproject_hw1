@@ -1,5 +1,16 @@
 import { LoginButton } from "./login-button";
+
 export default async function Login({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
-  return <main className="mx-auto w-full max-w-xl px-6 py-16"><h1 className="text-4xl font-bold">Welcome back.</h1><p className="my-6 text-zinc-500">Your city. Your alibi. Sign in to play the ranked daily, publish your reconstruction, and vote for the best night.</p>{error && <p role="alert" className="mb-6 text-amber-700">Sign-in could not be completed. The link may have expired or permission was declined. Try Google login again in this browser.</p>}<LoginButton /></main>;
+  return (
+    <main className="flex flex-1 flex-col items-center justify-center gap-6 px-5 py-12 text-center">
+      <h1 className="text-4xl font-bold tracking-tight">Sign in</h1>
+      <LoginButton />
+      {error && (
+        <p role="alert" className="max-w-xs text-sm text-red-800">
+          Sign-in didn’t finish. Please try again.
+        </p>
+      )}
+    </main>
+  );
 }
