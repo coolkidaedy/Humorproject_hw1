@@ -3,8 +3,9 @@ import { cookies } from 'next/headers';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { serverSupabase } from '@/lib/supabase/server';
 import { readProfile } from '@/lib/profile';
-import { practiceNight } from './practice';
+import { practiceForDay } from './practice';
 import { deductionScore, newYorkDay } from './rules';
+import { collection } from './collection';
 import type { Community, NightState, GuessAttempt } from './types';
 
 type PracticeEpisode = { title: string; brief: string; answer: string; aliases: string[]; explanation: string; source: string; clues: NightState['clues'] };
@@ -32,11 +33,11 @@ export async function savePractice(progress: PracticeProgress) {
   (await cookies()).set(cookieName, `${body}.${signature}`, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/', maxAge: 86400 });
 }
 export function practiceState(progress: PracticeProgress): NightState {
-  const episode = progress.episode || practiceNight;
+  const episode = progress.episode || practiceForDay(progress.day);
   const { storyGenerations: _storyGenerations, storyGenerationVersion: _storyGenerationVersion, recentAnswers: _recentAnswers, episode: _episode, ...publicProgress } = progress;
   void _storyGenerations; void _storyGenerationVersion; void _recentAnswers; void _episode;
-  return { ...publicProgress, mode: 'practice', number: 0, title: episode.title, brief: episode.brief,
-    clues: episode.clues.slice(0, progress.finished ? 4 : progress.revealed), score: deductionScore(progress.revealed, progress.wrong, progress.solved),
+  return { ...publicProgress, mode: 'practice', custom: Boolean(progress.episode), number: 0, title: episode.title, brief: episode.brief,
+    clues: episode.clues.slice(0, progress.finished ? 4 : progress.revealed), score: deductionScore(progress.revealed, progress.wrong, progress.solved, progress.guesses),
     ...(progress.finished ? { answer: episode.answer, explanation: episode.explanation, source: episode.source } : {}),
   };
 }
@@ -63,8 +64,15 @@ export async function loadCommunity(day: string): Promise<Community> {
   try {
     const supabase = await serverSupabase();
     const { data, error } = await supabase.rpc('night_community', { requested_day: day });
-    if (!error && data) return { ...data, available: true };
+    if (!error && data) {
+      const [{data:archive},{data:standings}] = await Promise.all([
+        supabase.rpc('night_archive', { before_day: day }),
+        supabase.rpc('night_standings')
+      ]);
+      const stories = [...data.stories, ...(archive || []), ...collection];
+      return { ...data, stories, leaders:standings ?? data.leaders, available: true };
+    }
     if (error) console.error('[night-community] Supabase RPC failed', JSON.stringify({ code: error.code, message: error.message }));
   } catch { /* No invented users, votes or rankings in the fallback. */ }
-  return { stories: [], leaders: [], available: false, error: 'The community feed is temporarily unavailable. Your draft is still safe in this browser.' };
+  return { stories: collection, leaders: [], available: false, error: 'The community feed is temporarily unavailable. Your draft is still safe in this browser.' };
 }

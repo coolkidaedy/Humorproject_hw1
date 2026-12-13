@@ -3254,3 +3254,53 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible 
   .afterstory-deduction { padding:28px 23px; min-height:auto; }
   .afterstory-unavailable>div { align-items:flex-start; flex-direction:column; }
 }
+
+/* Keep the first clue and guess form together above the board. */
+.simple-night-site .case-section {padding-block:32px}
+.simple-night-site .case-heading {margin-block:16px 24px}
+.simple-night-site .case-heading h2,.afterstory-page .afterstory-hero h1 {font:clamp(36px,5vw,64px)/1.06 Georgia,serif;letter-spacing:-.04em;margin:12px 0}
+.simple-night-site .story-section {padding-block:40px}
+.simple-night-site .stories-heading h2 {font:clamp(34px,4vw,52px)/1.1 Georgia,serif;letter-spacing:-.035em}
+.simple-night-site .community-stories {margin-top:18px}
+.simple-night-site .story-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));align-items:start;gap:16px}
+.simple-night-site .player-story {min-width:0;padding:22px;overflow-wrap:anywhere}
+.simple-night-site .player-story h3 {font:28px/1.12 Georgia,serif;min-height:2.24em;margin:18px 0}
+.simple-night-site .player-story summary,.write-night summary,.result-tools summary {cursor:pointer;font:14px/1.5 Arial,sans-serif}
+.simple-night-site .player-story details p {font:16px/1.55 Georgia,serif;white-space:pre-wrap}
+.simple-night-site .story-to-case {margin:20px 0 0;padding:14px;justify-content:center}
+.simple-night-site .story-to-case b {font-size:15px}
+.write-night {margin-top:20px;color:var(--acid)}
+.write-night .story-editor {color:var(--night)}
+.result-tools {display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:18px}
+.result-tools [role=status] {overflow-wrap:anywhere;white-space:pre-line;font-size:13px}
+.result-tools [role=status]:empty,.action-feedback:empty {display:none}
+.result-tools details {width:100%;border-top:1px solid currentColor;padding-top:14px}
+.result-tools a {display:block;margin-top:12px;font:14px/1.4 Arial,sans-serif;text-decoration:underline}
+.afterstory-page .afterstory-hero {min-height:0;padding:32px max(22px,calc((100vw - 1180px)/2))}
+.afterstory-page .afterstory-workspace {margin-top:0;padding-top:28px}
+.case-credit,.trip-plan {width:100%;font:14px/1.5 Arial,sans-serif}
+.trip-plan {border-top:1px solid currentColor;padding-top:18px}
+.result-tools .trip-plan h3 {font:24px/1.15 Georgia,serif;letter-spacing:-.5px;margin:0}
+.trip-plan ol {padding-left:1.5em;list-style:decimal;margin:16px 0}
+.trip-plan li {margin:8px 0}
+#leaderboard .rank-row,#leaderboard .rank-head {font-size:13px}
+#leaderboard .rank-head {color:var(--ink)}
+@media(max-width:620px){.site-nav a[href="/#leaderboard"] {display:none}}
+.case-outcome {display:grid;gap:5px;border-left:4px solid currentColor;padding:14px 16px;margin-bottom:20px;scroll-margin-top:90px;font:14px/1.4 Arial,sans-serif}
+.case-outcome.won {background:#d9f2da;color:#145332}
+.case-outcome.lost {background:#ffe1d9;color:#932c22}
+.case-outcome strong {font-size:23px;letter-spacing:-.6px}
+.write-next {width:100%;margin:14px 0 0}
+.story-composer {margin:auto;width:min(640px,94vw);max-height:90dvh;overflow:auto;background:#f2f0e5;color:var(--ink);border:0;padding:0}
+.story-composer::backdrop {background:rgb(8 25 32 / .72)}
+.story-composer header {display:flex;align-items:center;justify-content:space-between;padding:18px 26px;border-bottom:1px solid #ced1c3}
+.story-composer header h2 {font:30px/1.1 Georgia,serif;margin:0}
+.story-composer header button {padding:10px}
+.story-composer .story-editor {width:100%;min-width:0}
+.trip-plan .send-trip {width:100%;margin-top:18px;padding:12px;border:1px solid currentColor;font:600 14px/1.4 Arial,sans-serif}
+.trip-plan .send-trip:hover {background:var(--ink);color:var(--paper)}
+.trip-plan [role=status] {margin-top:10px;user-select:text}
+.simple-night-site .player-story-bottom {margin-top:16px;padding-top:12px}
+.simple-night-site .player-story-bottom>span,.simple-night-site .player-story-bottom button {font-size:13px}
+.player-story-bottom button span {font-size:20px;line-height:1}
+.rank-likes {display:block;color:#486451;font-size:11px;margin-top:5px}

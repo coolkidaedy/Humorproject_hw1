@@ -45,7 +45,7 @@ begin
       exists(select 1 from public.night_story_cases c where c.story_id=s.id) as playable
     from public.night_stories s join public.night_players p on p.user_id=s.user_id
     where s.day=requested_day and (s.source_kind='generated' or daily_unlocked)
-    order by md5(s.id::text || coalesce(uid::text,'guest')) limit 100
+    order by s.created_at desc,s.id
   ) x;
   select coalesce(jsonb_agg(row_to_json(x)),'[]'::jsonb) into leaders from (
     select p.alias,coalesce(r.points,0)+coalesce(v.votes,0)*50 as points,coalesce(r.nights,0) as nights,coalesce(v.votes,0) as votes,(p.user_id=uid) as mine

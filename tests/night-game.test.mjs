@@ -71,3 +71,27 @@ test('fresh generator accepts Gemini-chosen NYC places and rejects recent repeat
     assert.equal((await generateFreshEpisode('2026-10-19','unique-seed',['Grand Central Terminal'])).answer,'Prospect Park Boathouse');
   } finally { globalThis.fetch=originalFetch;if(originalKey===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=originalKey; }
 });
+
+test('misses include the automatic clue and cannot refund a manual clue at the cap', () => {
+  const miss = clueCount => ({correct:false,clueCount});
+  assert.equal(deductionScore(2,1,true,[miss(1)]),900);
+  assert.equal(deductionScore(3,2,true,[miss(1),miss(2)]),800);
+  assert.equal(deductionScore(3,1,true,[miss(2)]),700);
+  assert.equal(deductionScore(4,1,true,[miss(4)]),300);
+});
+
+test('each built-in destination has a transit link and a walking route with a meal',async()=>{
+  const source=readFileSync(new URL('../src/lib/night/trip.ts',import.meta.url),'utf8');
+  const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext}}).outputText;
+  const {tripFor}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+  for(const {answer} of JSON.parse(readFileSync(new URL('../src/lib/night/destinations.json',import.meta.url),'utf8'))){
+    const trip=tripFor(answer);
+    const route=new URL(trip.walk);
+    assert.equal(route.hostname,'www.google.com');
+    assert.equal(route.searchParams.get('travelmode'),'walking');
+    assert.ok(route.searchParams.get('waypoints').includes(trip.sight));
+    assert.ok(route.searchParams.get('destination').includes(trip.meal));
+    assert.equal(new URL(trip.transit).searchParams.get('travelmode'),'transit');
+  }
+  assert.ok(new URL(tripFor('A & B').transit).searchParams.get('destination').includes('A & B'));
+});

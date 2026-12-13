@@ -52,3 +52,19 @@ test('case generation strips thought content and keeps provider failures private
     await assert.rejects(generateStoryCase(story),error=>/denied access/.test(error.message)&&!error.message.includes('private provider detail'));
   } finally { globalThis.fetch=originalFetch; if(originalKey===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=originalKey; }
 });
+
+test('every editorial story produces playable clues without an AI request',async()=>{
+  const entries = readFileSync(new URL('../src/lib/night/collection.ts',import.meta.url),'utf8').replace(/^import .*;\n/gm,'');
+  const {collection,editorialCase} = await import(compileCollection(entries));
+  function compileCollection(entries) {
+    const js = ts.transpileModule(entries,{compilerOptions:{module:ts.ModuleKind.ESNext}}).outputText;
+    return 'data:text/javascript;base64,' + Buffer.from('import {fallbackStoryCase} from "'+moduleUrl+'";\n'+js).toString('base64');
+  }
+  assert.equal(collection.length,6);
+  for (const item of collection) {
+    const file = editorialCase(item.id);
+    assert.ok(item.body.endsWith(file.answer+'.'));
+    assert.equal(file.clues.length,4);
+    assert.ok(item.body.includes(file.clues[0].text));
+  }
+});

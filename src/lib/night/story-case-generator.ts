@@ -39,24 +39,30 @@ export function validateStoryCase(value: unknown): GeneratedStoryCase {
     if (clue.kind !== kinds[index] || typeof clue.time !== 'string' || typeof clue.label !== 'string' || typeof clue.text !== 'string') throw new Error('The generated case used malformed evidence. Please try again.');
     const time = clue.time.trim(), label = clue.label.trim(), text = clue.text.trim();
     if (time.length < 2 || time.length > 30 || label.length < 3 || label.length > 50 || text.length < 15 || text.length > 420) throw new Error('The generated case used malformed evidence. Please try again.');
-    if (answerForms.some(form => clean(`${title} ${brief} ${text}`).includes(form))) throw new Error('The generated clues gave away the answer. Please try again.');
+    if (answerForms.some(form => clean(`${title} ${brief} ${label} ${time} ${text}`).includes(form))) throw new Error('The generated clues gave away the answer. Please try again.');
     return { kind: kinds[index], time, label, text };
   });
   if (clues.length !== 4) throw new Error('The generated case needs exactly four clues. Please try again.');
-  return { title, brief, answer, aliases: Array.from(new Set([answer, ...aliases])), explanation, clues };
+  return { title, brief, answer, aliases: Array.from(new Set([answer, ...aliases])).slice(0,5), explanation, clues };
 }
 export function fallbackStoryCase(story: StoryCaseSource): GeneratedStoryCase {
   const source = `${story.title} ${story.body}`.toLowerCase();
-  const destination = destinations.find(place => place.aliases.some(alias => source.includes(alias.toLowerCase())));
+  const destination = destinations.map(place => ({
+    place, at: Math.max(...place.aliases.map(alias => source.lastIndexOf(alias.toLowerCase())))
+  })).sort((a,b) => b.at - a.at).find(item => item.at >= 0)?.place;
   if (!destination) throw new Error('This story needs a specific NYC place before it can become a game.');
   const labels = ['OVERHEARD', 'POCKET NOTE', 'UNSENT EXPLANATION', 'LAST KNOWN SIGNAL'];
   const times = ['10:41 PM', '11:08 PM', '11:37 PM', '12:04 AM'];
   const kinds = ['message', 'receipt', 'note', 'dispatch'] as const;
   const clues = destination.facts.slice(0, 4).map((fact, index) => ({ kind: kinds[index], time: times[index], label: labels[index], text: fact.text }));
-  return validateStoryCase({ title: `The night after “${story.title.slice(0, 42)}”`, brief: 'A player left four details behind. Follow them to the place where the story ended.', answer: destination.answer, aliases: destination.aliases, explanation: destination.explanation, clues });
+  const scene = story.body.split(/(?<=[.!?])\s+/).find(line => line.length >= 15 && line.length <= 300 && !destination.aliases.some(alias => clean(line).includes(clean(alias))));
+  if (scene) clues[0].text = scene;
+  return validateStoryCase({ title: 'The missing stop', brief: 'A player left four details behind. Follow them to the place where the story ended.', answer: destination.answer, aliases: destination.aliases, explanation: destination.explanation, clues });
 }
 
 export async function generateStoryCase(story: StoryCaseSource): Promise<GeneratedStoryCase> {
   const value = await generateGeminiJson(`${storyCasePrompt(story)}\nCREATIVE SEED: ${globalThis.crypto.randomUUID()}.`, { maxOutputTokens: 2500, temperature: 0.9 });
-  return validateStoryCase(value);
+  const game = validateStoryCase(value);
+  if (!clean(story.title + ' ' + story.body).includes(clean(game.answer))) throw new Error('The case writer chose an unrelated place.');
+  return game;
 }

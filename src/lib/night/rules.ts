@@ -5,8 +5,9 @@ export function newYorkDay(date = new Date()) {
 export function normalizeAnswer(answer: string) {
   return answer.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
-export function deductionScore(revealed: number, wrong: number, solved: boolean) {
-  return solved ? Math.max(100, 1000 - (revealed - 1) * 200 - wrong * 100) : 0;
+export function deductionScore(revealed: number, wrong: number, solved: boolean, guesses: {correct:boolean; clueCount:number}[] = []) {
+  const free = guesses.filter(g => !g.correct && g.clueCount < 4).length;
+  return solved ? Math.max(100, 1000 - Math.max(0, revealed - 1 - free) * 200 - wrong * 100) : 0;
 }
 export function validStory(title: unknown, body: unknown, alias: unknown) {
   if (typeof title !== 'string' || typeof body !== 'string' || typeof alias !== 'string') return null;

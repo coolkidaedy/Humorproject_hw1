@@ -1,3 +1,5 @@
+import { editorialCase } from '@/lib/night/collection';
+import { newYorkDay } from '@/lib/night/rules';
 import Link from 'next/link';
 import { serverSupabase } from '@/lib/supabase/server';
 import type { StoryCaseState } from '@/lib/night/types';
@@ -9,15 +11,19 @@ export const maxDuration = 60;
 
 export default async function StoryCasePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ case?: string }> }) {
   const { id } = await params;
-  const caseToken = (await searchParams).case || '';
+  const editorial = editorialCase(id);
+  const caseToken = editorial ? '' : (await searchParams).case || '';
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) return <CaseUnavailable message="That case file does not exist."/>;
   let state: StoryCaseState | null = null;
+  let playerId:string|null = null;
   let failure = '';
   let signIn = false;
   try {
     const supabase = await serverSupabase();
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user) { failure = 'Sign in to play cases made from community stories.'; signIn = true; }
+    playerId = user?.id ?? null;
+    if (editorial) state = storyCaseState(editorial, await readStoryCaseProgress(id, caseToken));
+    else if (!user) { failure = 'Sign in to play cases made from community stories.'; signIn = true; }
     else if (caseToken) {
       const file = readStoryCaseToken(caseToken, id);
       if (!file) failure = 'That case link is invalid or incomplete.';
@@ -30,7 +36,7 @@ export default async function StoryCasePage({ params, searchParams }: { params: 
       else state = data as StoryCaseState;
     }
   } catch { failure = 'The case file could not be opened. Please try again.'; }
-  return state ? <StoryCaseGame initial={state} caseToken={caseToken}/> : <CaseUnavailable message={failure} signIn={signIn}/>;
+  return state ? <StoryCaseGame playerId={playerId} day={newYorkDay()} initial={state} caseToken={caseToken}/> : <CaseUnavailable message={failure} signIn={signIn}/>;
 }
 
 function CaseUnavailable({ message, signIn = false }: { message: string; signIn?: boolean }) {

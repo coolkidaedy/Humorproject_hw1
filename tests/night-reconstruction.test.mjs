@@ -52,6 +52,7 @@ test('AI reconstruction discovers one enabled model, makes one generation reques
   } finally {globalThis.fetch=originalFetch;if(originalKey===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=originalKey;}
 });
 let user={id:'verified-user'}, current=finished(), calls=0, budgetCalls=0, savedPractice=null, caseSource={ready:false,id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',alias:'nightowl',title:'A night',body:'We ended at Grand Central Terminal after the apology crossed the whispering gallery.'}, savedCase=null;
+const likeCalls=[];
 globalThis.nightActionTest={
   ...rules,revalidatePath:()=>{},loadCommunity:async()=>({}),practiceState:value=>value,readPractice:async()=>current,savePractice:async value=>{savedPractice=value;},practiceNight:{answer:'Grand Central Terminal',aliases:['Grand Central']},
   fallbackStoryDraft:()=>draft,
@@ -60,6 +61,7 @@ globalThis.nightActionTest={
   generateStoryDraft:async (night,name)=>{calls++;assert.deepEqual(night.guesses,finished().guesses);assert.equal(name,'Aedin');return draft;},
   generateStoryCase:async source=>{assert.deepEqual(source,{id:caseSource.id,alias:caseSource.alias,title:caseSource.title,body:caseSource.body});return {title:'Echo case',brief:'A missed train carried one apology too far.',answer:'Grand Central Terminal',aliases:['Grand Central Terminal','Grand Central'],explanation:'The clock and whispering corners point to Grand Central Terminal.',clues:[]};},
   serverSupabase:async()=>({auth:{getUser:async()=>({data:{user}})},rpc:async(name,args)=>{
+    if(name==='night_set_like'){likeCalls.push(args);return {data:{success:true}};}
     if(name==='night_reserve_story_generation'){budgetCalls++;return {data:{remaining:4}};}
     if(name==='night_story_case_source')return {data:caseSource};
     if(name==='night_reserve_case_generation')return {data:{remaining:2}};
@@ -69,7 +71,7 @@ globalThis.nightActionTest={
   }}),
 };
 const actionSource=readFileSync(new URL('../src/app/night/actions.ts',import.meta.url),'utf8').replace(/^import .*;\n/gm,'');
-const {generateNewPracticeCase,generateNightReconstruction,prepareStoryCase,playStoryCase}=await import(compile(`const {newYorkDay,normalizeAnswer,validStory,revalidatePath,loadCommunity,practiceState,readPractice,savePractice,practiceNight,fallbackStoryDraft,generateStoryDraft,fallbackStoryCase,generateStoryCase,generateFreshEpisode,serverSupabase}=globalThis.nightActionTest;\n${actionSource}`));
+const {setStoryLike,playNight,generateNewPracticeCase,generateNightReconstruction,prepareStoryCase,playStoryCase}=await import(compile(`const awardLocal=async (key,points)=>key+"="+points;const practiceForDay=()=>globalThis.nightActionTest.practiceNight;const {newYorkDay,normalizeAnswer,validStory,revalidatePath,loadCommunity,practiceState,readPractice,savePractice,practiceNight,fallbackStoryDraft,generateStoryDraft,fallbackStoryCase,generateStoryCase,generateFreshEpisode,serverSupabase}=globalThis.nightActionTest;\n${actionSource}`));
 test('reconstruction action uses the server-fetched finished run without an extra quota RPC',async()=>{
   const key=process.env.GEMINI_API_KEY;process.env.GEMINI_API_KEY='test-only';
   try{
@@ -111,4 +113,25 @@ test('community case generation reads the published story on the server and save
     assert.match((await prepareStoryCase('forged')).error,/unavailable/);
     assert.equal((await playStoryCase(caseSource.id,'state')).state.storyId,caseSource.id);
   }finally{if(key===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=key;}
+});
+
+test('practice advances exactly one clue per miss and ends on the third miss', async () => {
+  current={day:rules.newYorkDay(),guesses:[],revealed:1,wrong:0,finished:false,solved:false};
+  for(let i=1;i<=3;i++){
+    const {state}=await playNight('guess','Wrong stop','practice',current.day);
+    assert.equal(state.wrong,i);
+    assert.equal(state.revealed,i+1);
+    assert.equal(state.guesses.at(-1).clueCount,i);
+    assert.equal(state.finished,i===3);
+    if(i<3)assert.equal(state.award,undefined);
+  }
+  assert.equal((await playNight('guess','Grand Central','practice',current.day)).state.solved,false);
+});
+
+test('story likes send only the story ID and intended state to the database', async()=>{
+  const id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  assert.ok((await setStoryLike(id,50)).error);
+  assert.ok((await setStoryLike('invalid',true)).error);
+  for(const liked of [true,false]) assert.ok((await setStoryLike(id,liked)).success);
+  assert.deepEqual(likeCalls,[{target_story:id,liked:true},{target_story:id,liked:false}]);
 });

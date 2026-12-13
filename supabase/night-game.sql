@@ -107,9 +107,9 @@ begin
       select exists(select 1 from unnest(e.aliases) a where regexp_replace(lower(a),'[^a-z0-9]','','g') = regexp_replace(lower(guess_text),'[^a-z0-9]','','g')) into matched;
       r.guesses := r.guesses || jsonb_build_array(jsonb_build_object('place',trim(guess_text),'clueCount',r.revealed,'correct',matched));
       if matched then r.solved:=true; r.finished:=true;
-      else r.wrong:=r.wrong+1; r.finished:=r.wrong>=3; end if;
+      else r.wrong:=r.wrong+1; r.revealed:=least(4,r.revealed+1); r.finished:=r.wrong>=3; end if;
     end if;
-    r.score := case when r.solved then greatest(100,1000-(r.revealed-1)*200-r.wrong*100) else 0 end;
+    r.score := case when r.solved then greatest(100,1000-greatest(0,r.revealed-1-(select count(*) from jsonb_array_elements(r.guesses) g where g->>'correct'='false' and (g->>'clueCount')::int<4))*200-r.wrong*100) else 0 end;
     update public.night_runs set guesses=r.guesses,revealed=r.revealed,wrong=r.wrong,finished=r.finished,solved=r.solved,score=r.score where day=d and user_id=uid;
   end if;
   select jsonb_build_object('day',d,'title',e.title,'brief',e.brief,'number',(d-date '2026-10-12'),'mode','live',
@@ -158,7 +158,7 @@ begin
         exists(select 1 from public.night_votes v where v.story_id=s.id and v.user_id=uid) as voted,
         exists(select 1 from public.night_story_cases c where c.story_id=s.id) as playable
       from public.night_stories s join public.night_players p on p.user_id=s.user_id
-      where s.day=requested_day order by md5(s.id::text || coalesce(uid::text,'guest')) limit 100
+      where s.day=requested_day order by s.created_at desc,s.id
     ) x;
   end if;
   select coalesce(jsonb_agg(row_to_json(x)),'[]'::jsonb) into leaders from (
@@ -243,9 +243,9 @@ begin
       if guess_text is null or char_length(trim(guess_text)) not between 1 and 120 then return jsonb_build_object('error','Enter a place name.'); end if;
       select exists(select 1 from unnest(c.aliases) a where regexp_replace(lower(a),'[^a-z0-9]','','g')=regexp_replace(lower(guess_text),'[^a-z0-9]','','g')) into matched;
       r.guesses:=r.guesses||jsonb_build_array(jsonb_build_object('place',trim(guess_text),'clueCount',r.revealed,'correct',matched));
-      if matched then r.solved:=true; r.finished:=true; else r.wrong:=r.wrong+1; r.finished:=r.wrong>=3; end if;
+      if matched then r.solved:=true; r.finished:=true; else r.wrong:=r.wrong+1; r.revealed:=least(4,r.revealed+1); r.finished:=r.wrong>=3; end if;
     end if;
-    r.score:=case when r.solved then greatest(100,1000-(r.revealed-1)*200-r.wrong*100) else 0 end;
+    r.score:=case when r.solved then greatest(100,1000-greatest(0,r.revealed-1-(select count(*) from jsonb_array_elements(r.guesses) g where g->>'correct'='false' and (g->>'clueCount')::int<4))*200-r.wrong*100) else 0 end;
     update public.night_story_case_runs set revealed=r.revealed,wrong=r.wrong,finished=r.finished,solved=r.solved,score=r.score,guesses=r.guesses where story_id=source_story_id and user_id=uid;
   end if;
   select jsonb_build_object('storyId',source_story_id,'storyTitle',s.title,'author',author,'title',c.title,'brief',c.brief,

@@ -1,3 +1,6 @@
+import destinations from './destinations.json';
+import { collection, editorialCase } from './collection';
+
 import 'server-only';
 import type { Clue } from './types';
 // Editorial practice episode. Never represented as a live AI-generated daily.
@@ -15,3 +18,11 @@ export const practiceNight = {
     { kind: 'dispatch', time: '12:04 AM', label: 'LAST KNOWN LOCATION', text: 'Manhattan. East 42nd Street. A landmark railway terminal with a whispering gallery. Someone finally looks up from the group chat.' },
   ] satisfies Clue[],
 };
+
+export function practiceForDay(day: string) {
+  const story = collection[Math.floor(Date.parse(day) / 86400000) % collection.length];
+  const file = editorialCase(story.id)!;
+  if (file.answer === practiceNight.answer) return practiceNight;
+  return { ...file, title: story.title, brief: 'Three guesses. Four clues. Where in NYC did we end up?',
+    source: destinations.find(place => place.answer === file.answer)!.source };
+}
